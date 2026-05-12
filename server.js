@@ -12,10 +12,13 @@ app.use(express.static(path.join(__dirname, "public")));
 app.get("/", (req, res) => {
   res.render("index", {
     title: "Welcome",
-    message: "You are running Express with EJS.",
+    message:
+      "A minimal Express server with EJS views — tuned for clear typography, accessible controls, and a layout that stays sharp on phones and desktops.",
+    stack: ["Express", "EJS", "Node"],
+    nodeVersion: process.version.slice(1),
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`Server listening at http://localhost:${PORT}`);
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Server listening on 0.0.0.0:${PORT}`);
 });
