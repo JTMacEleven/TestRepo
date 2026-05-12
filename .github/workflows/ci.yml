@@ -1,0 +1,64 @@
+# Validates the app on every change to main. Render deploys on push to main when
+# you connect this repo in the Render dashboard (GitHub integration).
+#
+# Optional: add a Deploy Hook in Render → Manual Deploy → Deploy Hook, then add
+# repository secret RENDER_DEPLOY_HOOK_URL to trigger a deploy from this workflow
+# (useful if you disable auto-deploy or use multiple services).
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - run: npm ci
+
+      - run: node --check server.js
+
+      - name: Smoke test (server responds)
+        run: |
+          node server.js &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null 2>&1; then
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "Server did not become ready in time"
+              exit 1
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3000/ | grep -q "Welcome"
+
+  trigger-render:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Optional Render deploy hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "No RENDER_DEPLOY_HOOK_URL secret — Render will still auto-deploy if the service is connected to this repo and branch main in the dashboard."
+            exit 0
+          fi
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
